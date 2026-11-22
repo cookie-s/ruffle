@@ -1,15 +1,25 @@
-// Synchronization/computation between matrix and transform (i.e. scale/rotation/skew).
+//! Synchronization/computation between matrix and transform (i.e. scale/rotation/skew).
 
 use crate::types::{Degrees, Percent};
 use ruffle_render::matrix::Matrix;
 
 pub(crate) fn props_from_matrix(matrix: Matrix) -> (Degrees, Percent, Percent, f64) {
+    let normnan = |x: f64| match x {
+        _ if x.is_nan() => f64::NAN, // incl. neg NAN
+        _ => x,
+    };
+    let norm0 = |x: f64| match x {
+        0.0 => 0.0, // incl. -0.0
+        _ => x,
+    };
     let atan2 = |x: f64, y: f64| {
-        let nan_to_neginf = |x: f64| if x.is_nan() { f64::NEG_INFINITY } else { x };
-
-        let x = nan_to_neginf(x);
-        let y = nan_to_neginf(y);
-        if (x, y) == (0.0, 0.0) {
+        let normnan = |x: f64| match x {
+            _ if x.is_nan() => f64::NEG_INFINITY,
+            _ => x,
+        };
+        let x = norm0(normnan(x));
+        let y = norm0(normnan(y));
+        if (x == 0.0) && (y == 0.0) {
             // different value from Number.atan2 or Math.atan2.
             return std::f64::consts::PI / 2.0;
         }
@@ -36,40 +46,54 @@ pub(crate) fn props_from_matrix(matrix: Matrix) -> (Degrees, Percent, Percent, f
     // This can produce some surprising results due to the overlap between flipping/rotation/skewing.
     // For example, in Flash, using Modify->Transform->Flip Horizontal and then tracing _xscale, _yscale, and _rotation
     // will output 100, 100, and 180. (a horizontal flip could also be a 180 degree skew followed by 180 degree rotation!)
-    if (a, b, c, d) == (-1.0, 0.0, 0.0, 1.0) {
-        // early return for this specific case.
-        // This is the only confirmed case where scale_x is negative.
-        let scale_x = Percent::from_unit(-1.0);
+
+    if (b, c, d) == (0.0, 0.0, 1.0) {
+        // scale_x gets negative.
+        let scale_x = Percent::from_unit(a);
         let scale_y = Percent::from_unit(1.0);
         let rotation = Degrees::from(0.0);
         let skew = 0.0;
         return (rotation, scale_x, scale_y, skew);
     }
 
-    let ysignum = if (a * d) < (b * c) { -1.0 } else { 1.0 };
+    let negate_scale_y = norm0(a * d) < norm0(b * c);
 
     let scale_x = f64::sqrt(a * a + b * b);
-    let scale_y = ysignum * f64::sqrt(c * c + d * d);
+    let mut scale_y = f64::sqrt(c * c + d * d);
 
-    let rotation = if (nan_to_zero(a), b, c) == (0.0, 0.0, 0.0) && d > 0.0 {
-        0.0
-    } else {
-        f64::atan2(b, a)
-    };
-    let skew = {
-        let rotation_y = if (b, c, nan_to_zero(d)) == (0.0, 0.0, 0.0) && a > 0.0 {
-            0.0
+    let [a, b, c, d] = [a, b, c, d].map(|x| normnan(x));
+
+    let (rotation, skew) = {
+        if (b, c) == (0.0, 0.0) {
+            // scale_x and scale_y only.
+            match (!a.is_sign_negative(), !d.is_sign_negative()) {
+                (true, true) if (a, d) == (0.0, 0.0) => (f64::atan2(b, a), 0.0),
+                (true, true) if a.is_nan() && d.is_nan() => (f64::atan2(b, a), 0.0),
+                (true, true) if a == 0.0 => (f64::atan2(b, a), std::f64::consts::PI / 2.0),
+                (true, true) if d.is_nan() || a.is_nan() => (
+                    f64::atan2(b, a),
+                    f64::atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
+                ),
+                (true, _) if d == 0.0 => (f64::atan2(b, a), 0.0),
+                (true, _) => (
+                    f64::atan2(b, a),
+                    f64::atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
+                ),
+                (false, _) => (
+                    f64::atan2(b, a),
+                    atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
+                ),
+            }
         } else {
-            // `ysignum` multiplication is required here for pi difference.
-            atan2(-ysignum * c, ysignum * d)
-        };
-        let rotation_x = if (nan_to_zero(a), b, c) == (0.0, 0.0, 0.0) && d > 0.0 {
-            0.0
-        } else {
-            atan2(b, a)
-        };
-        (rotation_y - rotation_x).rem_euclid(2.0 * std::f64::consts::PI)
+            (f64::atan2(b, a), atan2(-c, d) - atan2(b, a))
+        }
     };
+    let mut skew = skew.rem_euclid(2.0 * std::f64::consts::PI);
+
+    if negate_scale_y {
+        scale_y = -scale_y;
+        skew = (skew + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI);
+    }
 
     let scale_x = Percent::from_unit(scale_x);
     let scale_y = Percent::from_unit(scale_y);
