@@ -257,10 +257,10 @@ valueOf
 1.99999995529652
 ----------
 // setProperty(_xscale, -5)
-5.00000007450581
-5.00000007450581
+-5.00000007450581
+-5.00000007450581
 valueOf
-5.00000007450581
+-5.00000007450581
 ----------
 // setProperty(_xscale, 1.5)
 1.49999996647239
@@ -362,13 +362,13 @@ valueOf
 0
 0
 valueOf
-Infinity
+NaN
 ----------
 // setProperty(_xscale, -1.0/0.0)
 0
 0
 valueOf
-Infinity
+NaN
 ----------
 // setProperty(_xscale, new Object())
 0

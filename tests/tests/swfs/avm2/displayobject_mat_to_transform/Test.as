@@ -35,6 +35,8 @@ package {
                 var mc = new MovieClip();
                 mc.transform.matrix = new Matrix(-i, 0, 0, i);
                 printTransform(mc);
+                mc.transform.matrix = new Matrix(-i, 0, 0, 1);
+                printTransform(mc);
             }
         }
 

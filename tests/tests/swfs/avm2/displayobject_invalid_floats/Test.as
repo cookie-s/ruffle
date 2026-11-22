@@ -2,6 +2,8 @@ package {
 	import flash.display.MovieClip;
 	import flash.geom.Matrix;
 	import flash.events.KeyboardEvent;
+	import flash.globalization.NumberFormatter;
+	import flash.globalization.LocaleID;
 
 	public class Test extends MovieClip {
 		private var props:Array = ["rotation", "scaleX", "scaleY"];
@@ -429,22 +431,40 @@ package {
 		}
 
 		private function printChange(clip:MovieClip, prop:String, value:*): void {
-			trace("  transform.matrix = " + clip.transform.matrix);
+			trace("  transform.matrix = " + formatMatrix(clip.transform.matrix));
 			var result:String = "";
 			for each (var p1:String in props) {
-				result += p1 + "=" + clip[p1] + ", ";
+				result += p1 + "=" + formatNumber(clip[p1]) + ", ";
 			}
 			trace("  " + result);
 
-			trace("clip[" + prop + "] = " + value);
+			trace("clip[" + prop + "] = " + formatNumber(value));
 			clip[prop] = value;
 
 			result = "";
 			for each (var p2:String in props) {
-				result += p2 + "=" + clip[p2] + ", ";
+				result += p2 + "=" + formatNumber(clip[p2]) + ", ";
 			}
 			trace("  " + result);
-			trace("  transform.matrix = " + clip.transform.matrix);
+			trace("  transform.matrix = " + formatMatrix(clip.transform.matrix));
+		}
+
+		private function formatNumber(val: Number): String {
+		    if (val == 0.0) {
+				if (1.0/val < 0.0) { return "-0.0"; }
+    			else { return "0.0"; }
+			}
+			return "" + val;
+		}
+
+		private function formatMatrix(m: Matrix): String {
+		    return "(" +
+				"a=" + formatNumber(m.a) + ", " +
+				"b=" + formatNumber(m.b) + ", " +
+				"c=" + formatNumber(m.c) + ", " +
+				"d=" + formatNumber(m.d) + ", " +
+				"tx=" + formatNumber(m.tx) + ", " +
+				"ty=" + formatNumber(m.ty) + ")";
 		}
 	}
 }
