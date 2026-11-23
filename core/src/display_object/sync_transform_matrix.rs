@@ -17,8 +17,8 @@ pub(crate) fn props_from_matrix(matrix: Matrix) -> (Degrees, Percent, Percent, f
             _ if x.is_nan() => f64::NEG_INFINITY,
             _ => x,
         };
-        let x = norm0(normnan(x));
-        let y = norm0(normnan(y));
+        let x = normnan(x);
+        let y = normnan(y);
         if (x == 0.0) && (y == 0.0) {
             // different value from Number.atan2 or Math.atan2.
             return std::f64::consts::PI / 2.0;
@@ -66,23 +66,17 @@ pub(crate) fn props_from_matrix(matrix: Matrix) -> (Degrees, Percent, Percent, f
     let (rotation, skew) = {
         if (b, c) == (0.0, 0.0) {
             // scale_x and scale_y only.
-            match (!a.is_sign_negative(), !d.is_sign_negative()) {
+            match (a.is_sign_positive(), d.is_sign_positive()) {
                 (true, true) if (a, d) == (0.0, 0.0) => (f64::atan2(b, a), 0.0),
-                (true, true) if a.is_nan() && d.is_nan() => (f64::atan2(b, a), 0.0),
                 (true, true) if a == 0.0 => (f64::atan2(b, a), std::f64::consts::PI / 2.0),
+                (true, true) if a.is_nan() && d.is_nan() => (f64::atan2(b, a), 0.0),
                 (true, true) if d.is_nan() || a.is_nan() => (
                     f64::atan2(b, a),
-                    f64::atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
+                    nan_to_zero(f64::atan2(-c, d)) - atan2(b, nan_to_zero(a)),
                 ),
                 (true, _) if d == 0.0 => (f64::atan2(b, a), 0.0),
-                (true, _) => (
-                    f64::atan2(b, a),
-                    f64::atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
-                ),
-                (false, _) => (
-                    f64::atan2(b, a),
-                    atan2(-c, nan_to_zero(d)) - atan2(b, nan_to_zero(a)),
-                ),
+                (true, _) => (f64::atan2(b, a), atan2(-c, d) - atan2(b, a)),
+                (false, _) => (f64::atan2(b, a), atan2(-c, d) - atan2(b, a)),
             }
         } else {
             (f64::atan2(b, a), atan2(-c, d) - atan2(b, a))
