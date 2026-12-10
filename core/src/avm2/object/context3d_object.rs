@@ -17,7 +17,7 @@ use ruffle_render::backend::{
     Context3DVertexBufferFormat, ProgramType, Texture,
 };
 use ruffle_render::commands::CommandHandler;
-use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use std::cell::Cell;
 use std::rc::Rc;
 use swf::{Rectangle, Twips};
@@ -307,10 +307,11 @@ impl<'gc> Context3DObject<'gc> {
                 // FIXME - The Stage3D should not be scaled
                 // when resizing the player window.
                 let mut transform = context.transform_stack.transform();
-                transform.matrix *= Matrix::translate(
-                    Twips::from_pixels(self.stage3d().x()),
-                    Twips::from_pixels(self.stage3d().y()),
-                );
+                transform.matrix = transform.matrix.multiply(&Matrix3D::translate(
+                    self.stage3d().x() as f32,
+                    self.stage3d().y() as f32,
+                    0.0,
+                ));
 
                 context.commands.render_stage3d(handle, transform);
             }

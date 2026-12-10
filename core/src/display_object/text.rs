@@ -14,6 +14,7 @@ use gc_arena::barrier::unlock;
 use gc_arena::{Collect, Gc, Mutation};
 use ruffle_common::utils::HasPrefixField;
 use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::transform::Transform;
 use ruffle_wstr::{WStr, WString};
 use std::borrow::Cow;
@@ -147,7 +148,7 @@ impl<'gc> TDisplayObject<'gc> for Text<'gc> {
 
         let shared = self.0.shared.get();
         context.transform_stack.push(&Transform {
-            matrix: shared.text_transform,
+            matrix: Matrix3D::from_matrix(shared.text_transform),
             ..Default::default()
         });
 
@@ -162,10 +163,10 @@ impl<'gc> TDisplayObject<'gc> for Text<'gc> {
         let mut transform: Transform = Default::default();
         for block in &shared.text_blocks {
             if let Some(x) = block.x_offset {
-                transform.matrix.tx = x;
+                transform.matrix.set_tx(x.to_pixels() as f32);
             }
             if let Some(y) = block.y_offset {
-                transform.matrix.ty = y;
+                transform.matrix.set_ty(y.to_pixels() as f32);
             }
             color = block.color.unwrap_or(color);
             font_id = block.font_id.unwrap_or(font_id);
@@ -177,8 +178,8 @@ impl<'gc> TDisplayObject<'gc> for Text<'gc> {
                 .get_font(font_id)
             {
                 let scale = (height.get() as f32) / font.scale();
-                transform.matrix.a = scale;
-                transform.matrix.d = scale;
+                transform.matrix.raw_data[0] = scale; // .a
+                transform.matrix.raw_data[5] = scale; // .d
                 transform.color_transform.set_mult_color(color);
                 for c in &block.glyphs {
                     if let Some(glyph) = font.get_glyph(c.index as usize) {
@@ -188,7 +189,7 @@ impl<'gc> TDisplayObject<'gc> for Text<'gc> {
                             context.transform_stack.pop();
                         }
 
-                        transform.matrix.tx += Twips::new(c.advance);
+                        transform.matrix.raw_data[12] += Twips::new(c.advance).to_pixels() as f32;
                     }
                 }
             }

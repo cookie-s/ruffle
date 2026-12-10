@@ -1,4 +1,4 @@
-use crate::matrix::Matrix;
+use crate::matrix3d::Matrix3D;
 use crate::perspective_projection::PerspectiveProjection;
 use swf::ColorTransform;
 
@@ -6,7 +6,7 @@ use swf::ColorTransform;
 /// This includes both the transformation matrix and the color transform.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Transform {
-    pub matrix: Matrix,
+    pub matrix: Matrix3D,
     pub tz: f64,
     pub color_transform: ColorTransform,
     pub perspective_projection: Option<PerspectiveProjection>,
@@ -21,7 +21,7 @@ impl TransformStack {
 
     pub fn push(&mut self, transform: &Transform) {
         let cur_transform = self.transform();
-        let matrix = cur_transform.matrix * transform.matrix;
+        let matrix = cur_transform.matrix.multiply(&transform.matrix);
         let color_transform = cur_transform.color_transform * transform.color_transform;
         let tz = cur_transform.tz + transform.tz;
         self.0.push(Transform {

@@ -17,6 +17,7 @@ use crate::display_object::DisplayObject;
 use crate::swf::BlendMode;
 use crate::{avm_error, avm1_stub};
 use ruffle_macros::istr;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::transform::Transform;
 
 const PROTO_DECLS: StaticDeclarations = declare_static_properties! {
@@ -567,7 +568,7 @@ fn draw<'gc>(
         bitmap_data,
         source,
         Transform {
-            matrix,
+            matrix: Matrix3D::from_matrix(matrix),
             color_transform,
             perspective_projection: None,
             tz: 0.0,

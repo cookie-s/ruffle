@@ -4,6 +4,7 @@ use crate::font::FontAtlasGlyph;
 use ruffle_render::backend::null::NullBitmapSource;
 use ruffle_render::backend::{RenderBackend, ShapeHandle};
 use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::transform::Transform;
 use std::cell::{Ref, RefCell};
 use swf::{Point, Twips};
@@ -205,7 +206,11 @@ impl Glyph {
                 };
 
                 context.transform_stack.push(&Transform {
-                    matrix: Matrix::translate(atlas_glyph.tx(), atlas_glyph.ty()),
+                    matrix: Matrix3D::translate(
+                        atlas_glyph.tx().to_pixels() as f32,
+                        atlas_glyph.ty().to_pixels() as f32,
+                        0.0,
+                    ),
                     ..Default::default()
                 });
 

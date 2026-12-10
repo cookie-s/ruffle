@@ -11,7 +11,7 @@ use std::sync::Arc;
 use swf::{Rectangle, Twips};
 
 use crate::backend::RenderBackend;
-use crate::matrix::Matrix;
+use crate::matrix3d::Matrix3D;
 
 #[derive(Clone, Debug)]
 pub struct BitmapHandle(pub Arc<dyn BitmapHandleImpl>);
@@ -93,22 +93,22 @@ impl FromWStr for PixelSnapping {
 }
 
 impl PixelSnapping {
-    pub fn apply(&self, matrix: &mut Matrix) {
+    pub fn apply(&self, matrix: &mut Matrix3D) {
         match self {
             PixelSnapping::Always => {
-                matrix.tx = Twips::from_pixels(matrix.tx.to_pixels().round());
-                matrix.ty = Twips::from_pixels(matrix.ty.to_pixels().round());
+                matrix.set_tx(matrix.tx().round());
+                matrix.set_ty(matrix.ty().round());
             }
             PixelSnapping::Auto => {
-                if (matrix.a >= 0.999 && matrix.a <= 1.001)
-                    && (matrix.d >= 0.999 && matrix.d <= 1.001)
-                    && matrix.b == 0.0
-                    && matrix.c == 0.0
+                if (0.999..=1.001).contains(&matrix.raw_data[0]) // a
+                && (0.999..=1.001).contains(&matrix.raw_data[5]) // d
+                    && matrix.raw_data[1] == 0.0 // b
+                    && matrix.raw_data[4] == 0.0
                 {
-                    matrix.a = 1.0;
-                    matrix.d = 1.0;
-                    matrix.tx = Twips::from_pixels(matrix.tx.to_pixels().round());
-                    matrix.ty = Twips::from_pixels(matrix.ty.to_pixels().round());
+                    matrix.raw_data[0] = 1.0;
+                    matrix.raw_data[5] = 1.0;
+                    matrix.set_tx(matrix.tx().round());
+                    matrix.set_ty(matrix.ty().round());
                 }
             }
             PixelSnapping::Never => {}

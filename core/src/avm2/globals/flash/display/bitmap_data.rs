@@ -33,6 +33,7 @@ use crate::swf::BlendMode;
 use image::ImageError;
 use ruffle_render::bitmap::PixelRegion;
 use ruffle_render::filters::Filter;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::transform::Transform;
 use std::str::FromStr;
 use swf::{Rectangle, Twips};
@@ -892,7 +893,7 @@ pub fn draw<'gc>(
         let mut blend_mode = BlendMode::Normal;
 
         if let Some(matrix) = args.try_get_object(1) {
-            transform.matrix = object_to_matrix(matrix);
+            transform.matrix = Matrix3D::from_matrix(object_to_matrix(matrix));
         }
 
         if let Some(color_transform) = args.try_get_object(2) {
@@ -965,7 +966,7 @@ pub fn draw_with_quality<'gc>(
         let mut blend_mode = BlendMode::Normal;
 
         if let Some(matrix) = args.try_get_object(1) {
-            transform.matrix = object_to_matrix(matrix);
+            transform.matrix = Matrix3D::from_matrix(object_to_matrix(matrix));
         }
 
         if let Some(color_transform) = args.try_get_object(2) {

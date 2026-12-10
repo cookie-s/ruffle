@@ -19,6 +19,7 @@ use gc_arena::lock::Lock;
 use gc_arena::{Collect, Gc, Mutation};
 use ruffle_macros::{enum_trait_object, istr};
 use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::perspective_projection::PerspectiveProjection;
 use ruffle_render::pixel_bender::PixelBenderShaderHandle;
 use ruffle_render::transform::{Transform, TransformStack};
@@ -407,20 +408,16 @@ impl<'gc> DisplayObjectBase<'gc> {
         Transform {
             matrix: if apply_matrix {
                 if let Some(matrix3d) = self.matrix3d() {
-                    // TODO: Use the entire matrix3d. Squashed now.
-                    matrix3d.matrix().to_matrix()
+                    matrix3d.matrix()
                 } else {
-                    self.matrix()
+                    Matrix3D::from_matrix(self.matrix())
                 }
             } else {
-                Matrix::IDENTITY
+                Matrix3D::IDENTITY
             },
             color_transform: self.color_transform.get(),
             perspective_projection: self.perspective_projection.get(),
-            tz: self
-                .matrix3d()
-                .map(|m| m.matrix().tz() as f64)
-                .unwrap_or(0.0),
+            tz: 0.0,
         }
     }
 
@@ -1036,7 +1033,7 @@ pub fn render_base<'gc>(
         let mut cache_info: Option<DrawCacheInfo> = None;
         let base_transform = context.transform_stack.transform();
         let bounds: Rectangle<Twips> = this.render_bounds_with_transform(
-            &base_transform.matrix,
+            &base_transform.matrix.to_matrix(),
             false, // we want to do the filter growth for this object ourselves, to know the offsets
             &context.stage.view_matrix(),
         );
@@ -1070,10 +1067,10 @@ pub fn render_base<'gc>(
                     y_max: filter_rect.y_max.to_pixels().ceil() as i32,
                 };
                 let draw_offset = Point::new(filter_rect.x_min, filter_rect.y_min);
-                if cache.is_dirty(&base_transform.matrix, width, height) {
+                if cache.is_dirty(&base_transform.matrix.to_matrix(), width, height) {
                     cache.update(
                         context.renderer,
-                        base_transform.matrix,
+                        base_transform.matrix.to_matrix(),
                         width,
                         height,
                         filter_rect.width() as u32,
@@ -1121,19 +1118,22 @@ pub fn render_base<'gc>(
         // In order to render an object to a texture, we need to draw its entire bounds.
         // Calculate the offset from tx/ty in order to accommodate any drawings that extend the bounds
         // negatively
-        let offset_x = cache_info.bounds.x_min - cache_info.base_transform.matrix.tx
+        let offset_x = cache_info.bounds.x_min
+            - Twips::from_pixels(cache_info.base_transform.matrix.tx() as f64)
             + Twips::from_pixels_i32(cache_info.draw_offset.x);
-        let offset_y = cache_info.bounds.y_min - cache_info.base_transform.matrix.ty
+        let offset_y = cache_info.bounds.y_min
+            - Twips::from_pixels(cache_info.base_transform.matrix.ty() as f64)
             + Twips::from_pixels_i32(cache_info.draw_offset.y);
 
         if cache_info.dirty {
             let mut transform_stack = TransformStack::new();
             transform_stack.push(&Transform {
                 color_transform: Default::default(),
-                matrix: Matrix {
-                    tx: -offset_x,
-                    ty: -offset_y,
-                    ..cache_info.base_transform.matrix
+                matrix: {
+                    let mut matrix = cache_info.base_transform.matrix;
+                    matrix.set_tx(-offset_x.to_pixels() as f32);
+                    matrix.set_ty(-offset_y.to_pixels() as f32);
+                    matrix
                 },
                 perspective_projection: cache_info.base_transform.perspective_projection,
                 tz: Default::default(),
@@ -1169,11 +1169,13 @@ pub fn render_base<'gc>(
                 context.commands.render_bitmap(
                     cache_info.bitmap.handle,
                     Transform {
-                        matrix: Matrix {
-                            tx: context.transform_stack.transform().matrix.tx + offset_x,
-                            ty: context.transform_stack.transform().matrix.ty + offset_y,
-                            ..Default::default()
-                        },
+                        matrix: Matrix3D::translate(
+                            context.transform_stack.transform().matrix.tx()
+                                + offset_x.to_pixels() as f32,
+                            context.transform_stack.transform().matrix.ty()
+                                + offset_y.to_pixels() as f32,
+                            0.0,
+                        ),
                         color_transform: cache_info.base_transform.color_transform,
                         perspective_projection: cache_info.base_transform.perspective_projection,
                         tz: cache_info.base_transform.tz,
@@ -1190,7 +1192,7 @@ pub fn render_base<'gc>(
             // This is intended for use with cacheAsBitmap, but can be set for non-cached objects too
             // It wants the entire bounding box to be cleared before any draws happen
             let bounds: Rectangle<Twips> = this.render_bounds_with_transform(
-                &context.transform_stack.transform().matrix,
+                &context.transform_stack.transform().matrix.to_matrix(),
                 true,
                 &context.stage.view_matrix(),
             );
@@ -1247,13 +1249,11 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
         let cur_transform = context.transform_stack.transform();
         // The matrix we use for actually drawing a rectangle for cropping purposes
         // Note that we do *not* apply the translation yet
-        Some(
-            cur_transform.matrix
-                * Matrix::scale(
-                    rect.width().to_pixels() as f32,
-                    rect.height().to_pixels() as f32,
-                ),
-        )
+        Some(cur_transform.matrix.multiply(&Matrix3D::scale(
+            rect.width().to_pixels() as f32,
+            rect.height().to_pixels() as f32,
+            0.0,
+        )))
     } else {
         None
     };
@@ -1261,7 +1261,11 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
     if let Some(rect) = this.scroll_rect() {
         // Translate everything that we render (including DisplayObject.mask)
         context.transform_stack.push(&Transform {
-            matrix: Matrix::translate(-rect.x_min, -rect.y_min),
+            matrix: Matrix3D::translate(
+                -rect.x_min.to_pixels() as f32,
+                -rect.y_min.to_pixels() as f32,
+                0.0,
+            ),
             color_transform: Default::default(),
             perspective_projection: None,
             tz: 0.0,
@@ -1272,9 +1276,12 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
     let mut mask_transform = ruffle_render::transform::Transform::default();
     if let RenderMask::Stencil(m) | RenderMask::Alpha(m) = mask {
         if options.apply_transform {
-            mask_transform.matrix = this.global_to_local_matrix().unwrap_or_default();
+            mask_transform.matrix =
+                Matrix3D::from_matrix(this.global_to_local_matrix().unwrap_or_default());
         }
-        mask_transform.matrix *= m.local_to_global_matrix();
+        mask_transform.matrix = mask_transform
+            .matrix
+            .multiply(&Matrix3D::from_matrix(m.local_to_global_matrix()));
     }
     if let RenderMask::Stencil(m) = mask {
         context.commands.push_mask();
@@ -1298,7 +1305,9 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
     if let Some(rect_mat) = scroll_rect_matrix {
         context.commands.push_mask();
         // The color doesn't matter, as this is a mask.
-        context.commands.draw_rect(Color::WHITE, rect_mat);
+        context
+            .commands
+            .draw_rect(Color::WHITE, rect_mat.to_matrix());
         context.commands.activate_mask();
     }
 
@@ -1331,7 +1340,9 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
         // Draw the rectangle again after deactivating the mask,
         // to reset the stencil buffer.
         context.commands.deactivate_mask();
-        context.commands.draw_rect(Color::WHITE, rect_mat);
+        context
+            .commands
+            .draw_rect(Color::WHITE, rect_mat.to_matrix());
         context.commands.pop_mask();
     }
 

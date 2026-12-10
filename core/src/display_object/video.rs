@@ -20,7 +20,7 @@ use ruffle_common::utils::HasPrefixField;
 use ruffle_macros::istr;
 use ruffle_render::bitmap::{BitmapInfo, PixelSnapping};
 use ruffle_render::commands::CommandHandler;
-use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::quality::StageQuality;
 use ruffle_video::VideoStreamHandle;
 use ruffle_video::error::Error;
@@ -567,10 +567,11 @@ impl<'gc> TDisplayObject<'gc> for Video<'gc> {
         if let Some(bitmap) = decoded_frame {
             // The actual decoded frames might be different in size than the declared
             // bounds of the VideoStream tag, so a final scale adjustment has to be done.
-            transform.matrix *= Matrix::scale(
+            transform.matrix = transform.matrix.multiply(&Matrix3D::scale(
                 bounds.width().to_pixels() as f32 / bitmap.width as f32,
                 bounds.height().to_pixels() as f32 / bitmap.height as f32,
-            );
+                1.0,
+            ));
 
             let region = bitmap.full_region();
             context.commands.render_bitmap(

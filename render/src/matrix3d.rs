@@ -219,3 +219,9 @@ impl Matrix3D {
         self.raw_data[14] = tz;
     }
 }
+
+impl Default for Matrix3D {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}

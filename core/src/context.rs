@@ -624,7 +624,7 @@ impl<'gc> RenderContext<'_, 'gc> {
     ///
     /// The outline is contained within the given bounds.
     pub fn draw_rect_outline(&mut self, color: Color, bounds: Rectangle<Twips>, thickness: Twips) {
-        let bounds = self.transform_stack.transform().matrix * bounds;
+        let bounds = self.transform_stack.transform().matrix.to_matrix() * bounds;
         let width = bounds.width().to_pixels() as f32;
         let height = bounds.height().to_pixels() as f32;
         let thickness_pixels = thickness.to_pixels() as f32;

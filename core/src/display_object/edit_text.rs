@@ -44,6 +44,7 @@ use ruffle_macros::istr;
 use ruffle_render::commands::Command as RenderCommand;
 use ruffle_render::commands::CommandHandler;
 use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::quality::StageQuality;
 use ruffle_render::transform::Transform;
 use ruffle_wstr::WStrToUtf8;
@@ -1208,7 +1209,7 @@ impl<'gc> EditText<'gc> {
 
         let transform = context.transform_stack.transform();
         let color = &transform.color_transform * color;
-        let selection_box = transform.matrix
+        let selection_box = context.transform_stack.transform().matrix.to_matrix()
             * Matrix::create_box(
                 width.to_pixels() as f32,
                 height.to_pixels() as f32,
@@ -1254,7 +1255,11 @@ impl<'gc> EditText<'gc> {
         }
 
         context.transform_stack.push(&Transform {
-            matrix: Matrix::translate(origin.x(), origin.y()),
+            matrix: Matrix3D::translate(
+                origin.x().to_pixels() as f32,
+                origin.y().to_pixels() as f32,
+                0.0,
+            ),
             ..Default::default()
         });
 
@@ -1364,7 +1369,7 @@ impl<'gc> EditText<'gc> {
         color: Color,
         render_state: &mut EditTextRenderState,
     ) {
-        let mut caret = context.transform_stack.transform().matrix
+        let mut caret = context.transform_stack.transform().matrix.to_matrix()
             * Matrix::create_box_with_rotation(
                 1.0,
                 height.to_pixels() as f32,
@@ -1390,7 +1395,7 @@ impl<'gc> EditText<'gc> {
         y: Twips,
         color: Color,
     ) {
-        let mut underline = context.transform_stack.transform().matrix
+        let mut underline = context.transform_stack.transform().matrix.to_matrix()
             * Matrix::create_box_with_rotation(width.to_pixels() as f32, 1.0, 0.0, Twips::ZERO, y);
 
         let pixel_snapping = EditTextPixelSnapping::new(context.stage.quality());
@@ -2696,7 +2701,7 @@ impl<'gc> TDisplayObject<'gc> for EditText<'gc> {
         }
 
         fn is_transform_positive_scale_only(context: &mut RenderContext) -> bool {
-            let Matrix { a, b, c, d, .. } = context.transform_stack.transform().matrix;
+            let Matrix { a, b, c, d, .. } = context.transform_stack.transform().matrix.to_matrix();
             // Flash does allow small shear. The following value is higher than
             // expected due to the fact that the final calculated shear differs
             // between Flash and Ruffle, and using a precise value would hide
@@ -2749,12 +2754,12 @@ impl<'gc> TDisplayObject<'gc> for EditText<'gc> {
 
         context.commands.draw_rect(
             Color::WHITE,
-            context.transform_stack.transform().matrix * mask,
+            context.transform_stack.transform().matrix.to_matrix() * mask,
         );
         context.commands.activate_mask();
 
         context.transform_stack.push(&Transform {
-            matrix: self.layout_to_local_matrix(),
+            matrix: Matrix3D::from_matrix(self.layout_to_local_matrix()),
             ..Default::default()
         });
 
@@ -2772,7 +2777,7 @@ impl<'gc> TDisplayObject<'gc> for EditText<'gc> {
         context.commands.deactivate_mask();
         context.commands.draw_rect(
             Color::WHITE,
-            context.transform_stack.transform().matrix * mask,
+            context.transform_stack.transform().matrix.to_matrix() * mask,
         );
         context.commands.pop_mask();
 
@@ -2860,7 +2865,7 @@ impl<'gc> EditText<'gc> {
         border_color: Option<Color>,
     ) {
         let transform = context.transform_stack.transform();
-        let bounds = transform.matrix * bounds;
+        let bounds = transform.matrix.to_matrix() * bounds;
 
         let width_twips = bounds.width().round_to_pixel_ties_even();
         let height_twips = bounds.height().round_to_pixel_ties_even();
@@ -2952,8 +2957,8 @@ impl<'gc> EditText<'gc> {
         let width = bounds.width().to_pixels() as f32;
         let height = bounds.height().to_pixels() as f32;
 
-        let mut text_box =
-            transform.matrix * Matrix::create_box(width, height, bounds.x_min, bounds.y_min);
+        let mut text_box = transform.matrix.to_matrix()
+            * Matrix::create_box(width, height, bounds.x_min, bounds.y_min);
         pixel_snapping.apply(&mut text_box);
 
         if let Some(background_color) = background_color {

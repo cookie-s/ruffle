@@ -136,18 +136,18 @@ pub trait FontLike<'gc> {
                     Twips::new((advance.get() as f32 * scale) as i32) + params.letter_spacing
                 };
 
-                transform.matrix.a = scale;
-                transform.matrix.d = scale;
-                transform.matrix.ty = if glyph.rendered_at_baseline() {
-                    baseline
+                transform.matrix.raw_data[0] = scale; // a
+                transform.matrix.raw_data[5] = scale; // d
+                transform.matrix.set_ty(if glyph.rendered_at_baseline() {
+                    baseline.to_pixels() as f32
                 } else {
-                    Twips::ZERO
-                };
+                    0.0
+                });
 
                 glyph_func(pos, &transform, glyph, twips_advance, x);
 
                 // Step horizontally.
-                transform.matrix.tx += twips_advance;
+                transform.matrix.raw_data[12] += twips_advance.to_pixels() as f32; // tx
                 x += twips_advance;
             } else {
                 // No glyph, zero advance.  This makes it possible to use this method for purposes

@@ -3,11 +3,11 @@ use crate::bitmap::operations;
 use crate::context::UpdateContext;
 use crate::debug_ui::{ItemToSave, Message};
 use crate::display_object::{BoundsMode, DisplayObject, TDisplayObject};
-use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::Matrix3D;
 use ruffle_render::quality::StageQuality;
 use ruffle_render::transform::Transform;
 use std::fmt::{Debug, Formatter};
-use swf::{BlendMode, Twips};
+use swf::BlendMode;
 
 /// A snapshot of a display object rendered on demand for the "Preview" panel.
 ///
@@ -81,13 +81,25 @@ impl RenderedPreview {
             Self::size_and_scale_for(object, scale, max_dimension)?;
 
         let transform = Transform {
-            matrix: Matrix {
-                a: scale as f32,
-                b: 0.0,
-                c: 0.0,
-                d: scale as f32,
-                tx: Twips::from_pixels(-bounds.x_min.to_pixels() * scale),
-                ty: Twips::from_pixels(-bounds.y_min.to_pixels() * scale),
+            matrix: Matrix3D {
+                raw_data: [
+                    scale as f32,
+                    0.0,
+                    0.0,
+                    0.0, //
+                    0.0,
+                    scale as f32,
+                    0.0,
+                    0.0, //
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0, //
+                    (-bounds.x_min.to_pixels() * scale) as f32,
+                    (-bounds.y_min.to_pixels() * scale) as f32,
+                    0.0,
+                    1.0,
+                ],
             },
             ..Default::default()
         };
