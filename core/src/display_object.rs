@@ -437,6 +437,7 @@ impl<'gc> DisplayObjectBase<'gc> {
     pub fn set_matrix3d(this: &Write<Self>, matrix3d: Option<Matrix3DObject<'gc>>) {
         unlock!(this, Self, matrix3d).set(matrix3d);
         this.set_scale_rotation_cached(false);
+        this.recheck_cache_as_bitmap();
     }
 
     pub fn color_transform(&self) -> ColorTransform {
@@ -914,7 +915,9 @@ impl<'gc> DisplayObjectBase<'gc> {
 
     fn recheck_cache_as_bitmap(&self) {
         let mut write = self.cell.borrow_mut();
-        let should_cache = self.is_bitmap_cached_preference() || !write.filters.is_empty();
+        let should_cache = self.is_bitmap_cached_preference()
+            || !write.filters.is_empty()
+            || self.matrix3d().is_some(); // TODO: confirm
         if should_cache {
             write.cache.get_or_insert_default();
         } else {
@@ -1012,6 +1015,40 @@ pub fn render_base<'gc>(
     context: &mut RenderContext<'_, 'gc>,
     options: RenderOptions,
 ) {
+    /// The matrix used to render into offscreen for caching.
+    fn cache_matrix(this: DisplayObject<'_>, transform: &Matrix3D, view_matrix: Matrix) -> Matrix {
+        if this.base().matrix3d().is_none() {
+            // Cache the bitmap without tx/ty translations.
+            Matrix {
+                tx: Twips::ZERO,
+                ty: Twips::ZERO,
+                ..transform.to_matrix()
+            }
+        } else {
+            // Cache the bitmap with scaling only.
+            Matrix::scale(view_matrix.a, view_matrix.d)
+        }
+    }
+
+    /// The rest of the matrix, which is applied when drawing the cached bitmap.
+    fn cache_draw_matrix(
+        this: DisplayObject<'_>,
+        transform: &Matrix3D,
+        view_matrix: Matrix,
+    ) -> Matrix3D {
+        if this.base().matrix3d().is_none() {
+            // Apply tx/ty translations when drawing.
+            Matrix3D::translate(transform.tx(), transform.ty(), 0.0)
+        } else {
+            // Apply most of the transform to the cached bitmap when drawing.
+            transform.multiply(&Matrix3D::scale(
+                view_matrix.a.recip(),
+                view_matrix.d.recip(),
+                1.0,
+            ))
+        }
+    }
+
     if options.skip_masks && this.maskee().is_some() {
         // Skip rendering masks (unless we are rendering one explicitly).
         return;
@@ -1032,8 +1069,9 @@ pub fn render_base<'gc>(
     let cache_info = if context.use_bitmap_cache && this.is_bitmap_cached() {
         let mut cache_info: Option<DrawCacheInfo> = None;
         let base_transform = context.transform_stack.transform();
+        let cache_matrix = cache_matrix(this, &base_transform.matrix, context.stage.view_matrix());
         let bounds: Rectangle<Twips> = this.render_bounds_with_transform(
-            &base_transform.matrix.to_matrix(),
+            &cache_matrix,
             false, // we want to do the filter growth for this object ourselves, to know the offsets
             &context.stage.view_matrix(),
         );
@@ -1067,10 +1105,10 @@ pub fn render_base<'gc>(
                     y_max: filter_rect.y_max.to_pixels().ceil() as i32,
                 };
                 let draw_offset = Point::new(filter_rect.x_min, filter_rect.y_min);
-                if cache.is_dirty(&base_transform.matrix.to_matrix(), width, height) {
+                if cache.is_dirty(&cache_matrix, width, height) {
                     cache.update(
                         context.renderer,
-                        base_transform.matrix.to_matrix(),
+                        cache_matrix,
                         width,
                         height,
                         filter_rect.width() as u32,
@@ -1118,23 +1156,22 @@ pub fn render_base<'gc>(
         // In order to render an object to a texture, we need to draw its entire bounds.
         // Calculate the offset from tx/ty in order to accommodate any drawings that extend the bounds
         // negatively
-        let offset_x = cache_info.bounds.x_min
-            - Twips::from_pixels(cache_info.base_transform.matrix.tx() as f64)
-            + Twips::from_pixels_i32(cache_info.draw_offset.x);
-        let offset_y = cache_info.bounds.y_min
-            - Twips::from_pixels(cache_info.base_transform.matrix.ty() as f64)
-            + Twips::from_pixels_i32(cache_info.draw_offset.y);
+        let offset_x = cache_info.bounds.x_min + Twips::from_pixels_i32(cache_info.draw_offset.x);
+        let offset_y = cache_info.bounds.y_min + Twips::from_pixels_i32(cache_info.draw_offset.y);
 
         if cache_info.dirty {
             let mut transform_stack = TransformStack::new();
             transform_stack.push(&Transform {
                 color_transform: Default::default(),
-                matrix: {
-                    let mut matrix = cache_info.base_transform.matrix;
-                    matrix.set_tx(-offset_x.to_pixels() as f32);
-                    matrix.set_ty(-offset_y.to_pixels() as f32);
-                    matrix
-                },
+                matrix: Matrix3D::from_matrix(Matrix {
+                    tx: -offset_x,
+                    ty: -offset_y,
+                    ..cache_matrix(
+                        this,
+                        &cache_info.base_transform.matrix,
+                        context.stage.view_matrix(),
+                    )
+                }),
                 perspective_projection: cache_info.base_transform.perspective_projection,
                 tz: Default::default(),
             });
@@ -1160,7 +1197,7 @@ pub fn render_base<'gc>(
             });
         }
 
-        // When rendering it back, ensure we're only keeping the translation - scale/rotation is within the image already
+        // When rendering it back, don't apply what is within the image already
         apply_standard_mask_and_scroll(
             this,
             context,
@@ -1169,13 +1206,16 @@ pub fn render_base<'gc>(
                 context.commands.render_bitmap(
                     cache_info.bitmap.handle,
                     Transform {
-                        matrix: Matrix3D::translate(
-                            context.transform_stack.transform().matrix.tx()
-                                + offset_x.to_pixels() as f32,
-                            context.transform_stack.transform().matrix.ty()
-                                + offset_y.to_pixels() as f32,
+                        matrix: cache_draw_matrix(
+                            this,
+                            &context.transform_stack.transform().matrix,
+                            context.stage.view_matrix(),
+                        )
+                        .multiply(&Matrix3D::translate(
+                            offset_x.to_pixels() as f32,
+                            offset_y.to_pixels() as f32,
                             0.0,
-                        ),
+                        )),
                         color_transform: cache_info.base_transform.color_transform,
                         perspective_projection: cache_info.base_transform.perspective_projection,
                         tz: cache_info.base_transform.tz,

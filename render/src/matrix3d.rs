@@ -68,9 +68,8 @@ impl Matrix3D {
     }
 
     pub fn to_matrix(self) -> Matrix {
-        let to_twips = |pixels: f32| {
-            Twips::new((pixels * Twips::TWIPS_PER_PIXEL as f32).round_ties_even() as i32)
-        };
+        let to_twips =
+            |pixels: f32| Twips::new((pixels * Twips::TWIPS_PER_PIXEL as f32).round() as i32);
         Matrix {
             a: self.raw_data[0],
             b: self.raw_data[1],

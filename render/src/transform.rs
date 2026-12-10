@@ -1,6 +1,6 @@
+use crate::matrix3d::Matrix3D;
 use crate::perspective_projection::PerspectiveProjection;
-use crate::{matrix::Matrix, matrix3d::Matrix3D};
-use swf::{ColorTransform, Twips};
+use swf::ColorTransform;
 
 /// Represents the transform for a DisplayObject.
 /// This includes both the transformation matrix and the color transform.
