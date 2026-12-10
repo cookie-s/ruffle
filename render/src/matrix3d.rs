@@ -68,13 +68,16 @@ impl Matrix3D {
     }
 
     pub fn to_matrix(self) -> Matrix {
+        let to_twips = |pixels: f32| {
+            Twips::new((pixels * Twips::TWIPS_PER_PIXEL as f32).round_ties_even() as i32)
+        };
         Matrix {
             a: self.raw_data[0],
             b: self.raw_data[1],
             c: self.raw_data[4],
             d: self.raw_data[5],
-            tx: Twips::from_pixels(self.raw_data[12] as f64),
-            ty: Twips::from_pixels(self.raw_data[13] as f64),
+            tx: to_twips(self.raw_data[12]),
+            ty: to_twips(self.raw_data[13]),
         }
     }
 
